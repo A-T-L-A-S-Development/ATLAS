@@ -246,7 +246,7 @@
         <p class="err-body">Check the address, or start from the homepage.</p>
 
         <div class="err-actions">
-          <a class="cl-btn" href="https://atlas-development.net/">Go to homepage</a>
+          <a class="cl-btn" href="https://atlas-development.net/" target="_top">Go to homepage</a>
           <a class="cl-btn outline" href="https://discord.gg/atlas-development" target="_blank" rel="noopener">Contact support</a>
         </div>
         <div class="err-diag">
@@ -256,7 +256,7 @@
             <dd id="rid">&hellip;</dd>
             <dt>Timestamp</dt>
             <dd id="ts">&hellip;</dd>
-            <dt>Path</dt>
+            <dt>URL</dt>
             <dd id="path">&hellip;</dd>
             <dt>Client</dt>
             <dd id="ua">&hellip;</dd>
@@ -268,7 +268,14 @@
   </main>
   <script>
     // Self-contained diagnostics and behaviour (mirrors atlas-error.js).
+    // Heroku shows ERROR_PAGE_URL / MAINTENANCE_PAGE_URL inside an iframe on
+    // the app's own domain: there, reloading would only reload this frame, so
+    // retries navigate the top window back to the page that failed instead.
     (function () {
+      var home = "https://atlas-development.net/";
+      var framed;
+      try { framed = window.self !== window.top; } catch (err) { framed = true; }
+      var failedUrl = framed ? (document.referrer || home) : location.href;
       var set = function (id, value) {
         var el = document.getElementById(id);
         if (el) el.textContent = value;
@@ -276,13 +283,21 @@
       set("rid", (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
         "RID-" + Math.random().toString(36).slice(2, 10));
       set("ts", new Date().toISOString());
-      set("ua", navigator.userAgent);
-      set("path", location.pathname + location.search);
       set("start", new Date().toISOString());
+      set("ua", navigator.userAgent);
+      set("path", failedUrl);
 
-      // 503 only: the copy promises a refresh, so actually perform one.
+      var retry = document.getElementById("retry-btn");
+      if (retry) retry.href = failedUrl;
+
+      // Auto-retry countdown. Browsers block a cross-origin frame from
+      // navigating the page around it without a click, so inside Heroku's
+      // frame the line is hidden and the Try again button does the job.
       var cd = document.getElementById("cd");
-      if (cd) {
+      var line = document.getElementById("cooldown");
+      if (cd && framed) {
+        if (line) line.hidden = true;
+      } else if (cd) {
         var s = parseInt(cd.dataset.secs, 10) || 60;
         cd.textContent = s;
         var iv = setInterval(function () {
